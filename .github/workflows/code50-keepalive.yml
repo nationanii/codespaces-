@@ -1,0 +1,35 @@
+name: code50-keepalive
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: code50-cs
+  cancel-in-progress: false
+
+env:
+  CS_NAME: uptime-test-w6pjwpw55w4c949p
+
+jobs:
+  keep-alive:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Ensure codespace is running
+        env:
+          GH_TOKEN: ${{ secrets.CODESPACE_PAT }}
+        run: |
+          set -euo pipefail
+          state=$(gh api "/user/codespaces/${CS_NAME}" --jq .state 2>/dev/null || echo "missing")
+          echo "state: ${state}"
+          case "${state}" in
+            Available) echo "OK running" ;;
+            Shutdown|Stopped)
+              echo "restarting..."
+              gh api -X POST "/user/codespaces/${CS_NAME}/start" --jq '.state'
+              ;;
+            Provisioning|Starting) echo "booting..." ;;
+            *) echo "unknown ${state}" ;;
+          esac
