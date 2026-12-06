@@ -1,0 +1,16 @@
+name: ssh-hold-test
+on:
+  workflow_dispatch:
+jobs:
+  hold:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Hold SSH session 15 minutes
+        env:
+          GH_TOKEN: ${{ secrets.CODESPACE_PAT }}
+          CS: ssh-hold-j6vwxvx7qr5fpqxg
+        run: |
+          echo "before: $(gh api /user/codespaces/$CS --jq .state)"
+          timeout 900 gh codespace ssh -c "$CS" -- bash -c 'for i in $(seq 1 90); do echo "alive $i"; sleep 10; done' || echo "ssh ended code=$?"
+          echo "after: $(gh api /user/codespaces/$CS --jq .state)"
