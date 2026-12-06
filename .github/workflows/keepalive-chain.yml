@@ -1,12 +1,12 @@
 name: keepalive-chain
 
-# CHUOI TU NOI: moi run tu dispatch run ke tiep => KHONG can scheduler cua GitHub.
+# CHUOI TU NOI + TU HET HAN. Khong can scheduler GitHub, khong can PC bat.
 #
-# BAT DAU:  gh workflow run keepalive-chain.yml --repo nationanii/codespaces-
-# DUNG LAI: tao file .chain-stop o root repo, HOAC cancel run trong tab Actions.
+# BAT:  gh workflow run keepalive-chain.yml --repo nationanii/codespaces-
+# TAT:  file .chain-stop, hoac cancel run, hoac doi EXPIRE_AT
 #
-# ⚠️ LUU Y: workflow nay chiem runner 24/7 va giu codespace chay 24/7
-#    (org code50 tra tien ~130 USD/thang cho 2-core). Can nhac truoc khi bat.
+# EXPIRE_AT = thoi diem chuoi TU DUNG (UTC). Mac dinh 2026-12-06T23:00:00Z
+#             = 06:00 ngay 07/12 gio VN (phu moc tran 12h ~04:48).
 on:
   workflow_dispatch:
 
@@ -16,8 +16,9 @@ concurrency:
 
 env:
   CS: code50-keeper-56jpwjwrr4gcv74q
-  HOLD_SECONDS: "1500"
+  HOLD_SECONDS: "600"
   JOB_BUDGET_SECONDS: "20400"
+  EXPIRE_AT: "2026-12-06T23:00:00Z"
 
 jobs:
   keep:
@@ -28,8 +29,13 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.CODESPACE_PAT }}
         run: |
+          now=$(date -u +%s); exp=$(date -d "$EXPIRE_AT" +%s)
+          if [ "$now" -ge "$exp" ]; then
+            echo "Het han ($EXPIRE_AT) - khong dispatch tiep"
+            exit 0
+          fi
           if gh api "/repos/$GITHUB_REPOSITORY/contents/.chain-stop" >/dev/null 2>&1; then
-            echo "STOP file found - chuoi se khong tiep tuc"; exit 0
+            echo "STOP file found - khong dispatch tiep"; exit 0
           fi
           gh workflow run keepalive-chain.yml --repo "$GITHUB_REPOSITORY"
           echo "da xep hang link ke tiep"
@@ -38,15 +44,20 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.CODESPACE_PAT }}
         run: |
-          deadline=$(( $(date +%s) + JOB_BUDGET_SECONDS ))
+          now=$(date -u +%s); exp=$(date -d "$EXPIRE_AT" +%s)
+          deadline=$(( now + JOB_BUDGET_SECONDS ))
+          if [ "$deadline" -gt "$exp" ]; then deadline=$exp; fi
+          echo "### Timeline (UTC)" >> "$GITHUB_STEP_SUMMARY"
           while [ "$(date +%s)" -lt "$deadline" ]; do
             if gh api "/repos/$GITHUB_REPOSITORY/contents/.chain-stop" >/dev/null 2>&1; then
               echo "STOP file found - thoat"; break
             fi
             state=$(gh api "/user/codespaces/$CS" --jq .state 2>/dev/null || echo unknown)
-            echo "$(date -u +%H:%M:%S) state=$state"
+            echo "$(date -u '+%F %H:%M:%S') state=$state"
+            echo "- $(date -u '+%F %H:%M:%S') state=$state" >> "$GITHUB_STEP_SUMMARY"
             case "$state" in
               Shutdown|Stopped)
+                echo "- RESTART requested" >> "$GITHUB_STEP_SUMMARY"
                 gh api -X POST "/user/codespaces/$CS/start" >/dev/null 2>&1 || true
                 sleep 30 ;;
               Available)
@@ -56,4 +67,4 @@ jobs:
                 sleep 15 ;;
             esac
           done
-          echo "het ngan sach job, ban giao cho link dang xep hang"
+          echo "Ket thuc job (het han hoac het ngan sach)"
