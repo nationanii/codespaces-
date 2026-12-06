@@ -1,0 +1,59 @@
+name: keepalive-chain
+
+# CHUOI TU NOI: moi run tu dispatch run ke tiep => KHONG can scheduler cua GitHub.
+#
+# BAT DAU:  gh workflow run keepalive-chain.yml --repo nationanii/codespaces-
+# DUNG LAI: tao file .chain-stop o root repo, HOAC cancel run trong tab Actions.
+#
+# ⚠️ LUU Y: workflow nay chiem runner 24/7 va giu codespace chay 24/7
+#    (org code50 tra tien ~130 USD/thang cho 2-core). Can nhac truoc khi bat.
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: keepalive-chain
+  cancel-in-progress: false
+
+env:
+  CS: code50-keeper-56jpwjwrr4gcv74q
+  HOLD_SECONDS: "1500"
+  JOB_BUDGET_SECONDS: "20400"
+
+jobs:
+  keep:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - name: Dispatch next link (lam TRUOC de chuoi song sot neu job crash)
+        env:
+          GH_TOKEN: ${{ secrets.CODESPACE_PAT }}
+        run: |
+          if gh api "/repos/$GITHUB_REPOSITORY/contents/.chain-stop" >/dev/null 2>&1; then
+            echo "STOP file found - chuoi se khong tiep tuc"; exit 0
+          fi
+          gh workflow run keepalive-chain.yml --repo "$GITHUB_REPOSITORY"
+          echo "da xep hang link ke tiep"
+
+      - name: Giu codespace song bang phien SSH
+        env:
+          GH_TOKEN: ${{ secrets.CODESPACE_PAT }}
+        run: |
+          deadline=$(( $(date +%s) + JOB_BUDGET_SECONDS ))
+          while [ "$(date +%s)" -lt "$deadline" ]; do
+            if gh api "/repos/$GITHUB_REPOSITORY/contents/.chain-stop" >/dev/null 2>&1; then
+              echo "STOP file found - thoat"; break
+            fi
+            state=$(gh api "/user/codespaces/$CS" --jq .state 2>/dev/null || echo unknown)
+            echo "$(date -u +%H:%M:%S) state=$state"
+            case "$state" in
+              Shutdown|Stopped)
+                gh api -X POST "/user/codespaces/$CS/start" >/dev/null 2>&1 || true
+                sleep 30 ;;
+              Available)
+                timeout "$HOLD_SECONDS" gh codespace ssh -c "$CS" -- sleep "$HOLD_SECONDS" || true
+                sleep 3 ;;
+              *)
+                sleep 15 ;;
+            esac
+          done
+          echo "het ngan sach job, ban giao cho link dang xep hang"
