@@ -1,0 +1,17 @@
+name: ssh-verify
+on:
+  workflow_dispatch:
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Verify SSH to code50 codespace
+        env:
+          GH_TOKEN: ${{ secrets.CODESPACE_PAT }}
+          CS: uptime-test-w6pjwpw55w4c949p
+        run: |
+          set -x
+          gh api /user/codespaces/$CS --jq .state
+          gh codespace ssh -c "$CS" -- uname -a
+          gh codespace ssh -c "$CS" -- echo SSH_OK
