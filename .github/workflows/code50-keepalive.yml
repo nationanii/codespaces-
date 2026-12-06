@@ -1,35 +1,40 @@
 name: code50-keepalive
 
+# Giu codespace chay gan nhu 24/7.
+# GitHub ep stop khi idle qua 240 phut VA cung ep stop sau toi da 12 gio
+# (hard limit, ap dung ca khi dang dung). Workflow nay tu bat lai.
+#
+# Repo PUBLIC => Actions mien phi khong gioi han => cron 5 phut la tot nhat.
 on:
   schedule:
-    - cron: "*/10 * * * *"
+    - cron: "*/5 * * * *"
   workflow_dispatch:
 
 concurrency:
-  group: code50-cs
+  group: code50-keepalive
   cancel-in-progress: false
 
-env:
-  CS_NAME: uptime-test-w6pjwpw55w4c949p
-
 jobs:
-  keep-alive:
+  keepalive:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Ensure codespace is running
+      - name: Start codespace neu da stop
         env:
           GH_TOKEN: ${{ secrets.CODESPACE_PAT }}
+          CS: uptime-test-w6pjwpw55w4c949p
         run: |
           set -euo pipefail
-          state=$(gh api "/user/codespaces/${CS_NAME}" --jq .state 2>/dev/null || echo "missing")
-          echo "state: ${state}"
+          state=$(gh api "/user/codespaces/${CS}" --jq .state)
+          echo "state=${state}"
           case "${state}" in
-            Available) echo "OK running" ;;
+            Available)
+              echo "OK - dang chay" ;;
             Shutdown|Stopped)
-              echo "restarting..."
-              gh api -X POST "/user/codespaces/${CS_NAME}/start" --jq '.state'
-              ;;
-            Provisioning|Starting) echo "booting..." ;;
-            *) echo "unknown ${state}" ;;
+              echo "dang tat -> start lai"
+              gh api -X POST "/user/codespaces/${CS}/start" --jq '.state' ;;
+            *)
+              echo "dang chuyen trang thai: ${state} - bo qua" ;;
           esac
+          echo "- codespace: ${CS}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- state: ${state}" >> "$GITHUB_STEP_SUMMARY"
