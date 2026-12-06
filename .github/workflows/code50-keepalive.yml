@@ -22,7 +22,7 @@ jobs:
       - name: Start codespace neu da stop
         env:
           GH_TOKEN: ${{ secrets.CODESPACE_PAT }}
-          CS: uptime-test-w6pjwpw55w4c949p
+          CS: code50-keeper-56jpwjwrr4gcv74q
         run: |
           set -euo pipefail
           state=$(gh api "/user/codespaces/${CS}" --jq .state)
