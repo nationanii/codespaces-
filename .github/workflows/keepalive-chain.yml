@@ -18,7 +18,7 @@ env:
   CS: code50-keeper-56jpwjwrr4gcv74q
   HOLD_SECONDS: "600"
   JOB_BUDGET_SECONDS: "20400"
-  EXPIRE_AT: "2026-12-06T23:00:00Z"
+  EXPIRE_AT: "2026-12-31T00:00:00Z"
 
 jobs:
   keep:
