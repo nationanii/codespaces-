@@ -1,12 +1,8 @@
 name: keepalive-chain
 
 # CHUOI TU NOI + TU HET HAN. Khong can scheduler GitHub, khong can PC bat.
-#
 # BAT:  gh workflow run keepalive-chain.yml --repo nationanii/codespaces-
 # TAT:  file .chain-stop, hoac cancel run, hoac doi EXPIRE_AT
-#
-# EXPIRE_AT = thoi diem chuoi TU DUNG (UTC). Mac dinh 2026-12-06T23:00:00Z
-#             = 06:00 ngay 07/12 gio VN (phu moc tran 12h ~04:48).
 on:
   workflow_dispatch:
 
@@ -30,17 +26,12 @@ jobs:
           GH_TOKEN: ${{ secrets.CODESPACE_PAT }}
         run: |
           now=$(date -u +%s); exp=$(date -d "$EXPIRE_AT" +%s)
-          if [ "$now" -ge "$exp" ]; then
-            echo "Het han ($EXPIRE_AT) - khong dispatch tiep"
-            exit 0
-          fi
-          if gh api "/repos/$GITHUB_REPOSITORY/contents/.chain-stop" >/dev/null 2>&1; then
-            echo "STOP file found - khong dispatch tiep"; exit 0
-          fi
+          if [ "$now" -ge "$exp" ]; then echo "Het han ($EXPIRE_AT) - khong dispatch tiep"; exit 0; fi
+          if gh api "/repos/$GITHUB_REPOSITORY/contents/.chain-stop" >/dev/null 2>&1; then echo "STOP file found - khong dispatch tiep"; exit 0; fi
           gh workflow run keepalive-chain.yml --repo "$GITHUB_REPOSITORY"
           echo "da xep hang link ke tiep"
 
-      - name: Giu codespace song bang phien SSH
+      - name: Giu codespace song + bat su kien 12h chinh xac
         env:
           GH_TOKEN: ${{ secrets.CODESPACE_PAT }}
         run: |
@@ -53,18 +44,31 @@ jobs:
               echo "STOP file found - thoat"; break
             fi
             state=$(gh api "/user/codespaces/$CS" --jq .state 2>/dev/null || echo unknown)
-            echo "$(date -u '+%F %H:%M:%S') state=$state"
-            echo "- $(date -u '+%F %H:%M:%S') state=$state" >> "$GITHUB_STEP_SUMMARY"
+            ts=$(date -u '+%F %H:%M:%S')
+            echo "$ts state=$state"
+            echo "- $ts state=$state" >> "$GITHUB_STEP_SUMMARY"
             case "$state" in
               Shutdown|Stopped)
-                echo "- RESTART requested" >> "$GITHUB_STEP_SUMMARY"
+                echo ">>> STOP_DETECTED $ts"
+                echo "- **STOP_DETECTED $ts**" >> "$GITHUB_STEP_SUMMARY"
                 gh api -X POST "/user/codespaces/$CS/start" >/dev/null 2>&1 || true
-                sleep 30 ;;
+                sleep 20
+                s2=$(gh api "/user/codespaces/$CS" --jq .state 2>/dev/null || echo unknown)
+                t2=$(date -u '+%F %H:%M:%S')
+                echo ">>> AFTER_START $t2 state=$s2"
+                echo "- **AFTER_START $t2 state=$s2**" >> "$GITHUB_STEP_SUMMARY"
+                ;;
               Available)
+                t0=$(date +%s)
                 timeout "$HOLD_SECONDS" gh codespace ssh -c "$CS" -- sleep "$HOLD_SECONDS" || true
-                sleep 3 ;;
-              *)
-                sleep 15 ;;
+                dur=$(( $(date +%s) - t0 ))
+                if [ "$dur" -lt $(( HOLD_SECONDS - 60 )) ]; then
+                  echo ">>> SSH_ENDED_EARLY after ${dur}s (expect ${HOLD_SECONDS}s)"
+                  echo "- **SSH_ENDED_EARLY ${dur}s**" >> "$GITHUB_STEP_SUMMARY"
+                fi
+                sleep 2
+                ;;
+              *) sleep 15 ;;
             esac
           done
           echo "Ket thuc job (het han hoac het ngan sach)"
