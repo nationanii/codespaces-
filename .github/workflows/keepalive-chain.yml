@@ -14,7 +14,7 @@ env:
   CS: code50-uptime-56jpwjwrgjx3vq5p
   HOLD_SECONDS: "600"
   JOB_BUDGET_SECONDS: "20400"
-  EXPIRE_AT: "2026-12-31T00:00:00Z"
+  EXPIRE_AT: "2027-12-31T00:00:00Z"
 
 jobs:
   keep:
